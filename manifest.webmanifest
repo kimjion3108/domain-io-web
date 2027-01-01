@@ -1,0 +1,17 @@
+{
+  "name": "영역전개 io (땅따먹기게임)",
+  "short_name": "영역전개 io",
+  "description": "드래그 한 번으로 땅을 넓히고 영역을 전개하는 3D 영역 확장 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#dce6f1",
+  "theme_color": "#e8eff7",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

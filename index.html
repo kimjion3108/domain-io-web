@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>영역전개 io</title>
+<meta name="theme-color" content="#e8eff7" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="영역전개 io" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<style>
+  :root {
+    --bg: #dce6f1;
+    --ink: #1e293b;
+    --muted: #64748b;
+    --panel: rgba(255, 255, 255, 0.94);
+    --shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input, textarea { user-select: text; -webkit-user-select: text; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  canvas#game {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+
+  /* HUD */
+  .hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);
+    display: none;
+    z-index: 6;
+  }
+  .hud.active { display: block; }
+
+  .score-box {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 12px);
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    max-width: calc(100vw - 170px);
+  }
+  .score-box.p2 {
+    top: calc(env(safe-area-inset-top) + 10px);
+    left: 10px;
+  }
+  .score-box.p1-split {
+    top: calc(50% + 10px);
+    left: 10px;
+  }
+  .pill {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 999px;
+    padding: 6px 12px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+    font-family: "Barlow Condensed", "Pretendard", sans-serif;
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--ink);
+    letter-spacing: 0.3px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1;
+  }
+  .pill .dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .pill.kills {
+    font-size: 16px;
+    padding: 6px 10px;
+  }
+  .pill.boost {
+    font-size: 13px;
+    padding: 6px 10px;
+    background: linear-gradient(135deg, #06b6d4, #2563eb);
+    color: #fff;
+    opacity: 0;
+    transform: scale(0.86);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.34);
+  }
+  .pill.boost.on {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .split-badge {
+    font-size: 12px;
+    font-weight: 900;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: #1e293b;
+    color: #fff;
+  }
+  .split-divider {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 4px;
+    margin-top: -2px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 0 12px rgba(15, 23, 42, 0.25);
+    display: none;
+    z-index: 5;
+  }
+  .split-divider.active { display: block; }
+
+  .board {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 12px);
+    right: 12px;
+    width: 144px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .board-row {
+    position: relative;
+    height: 22px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+  }
+  .board-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 6px;
+    z-index: 0;
+    transition: width 0.2s linear;
+  }
+  .board-row span {
+    position: relative;
+    z-index: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .board-row .bname { max-width: 82px; }
+  .board-row.me { outline: 2px solid #fff; }
+
+  .hud-controls {
+    position: absolute;
+    bottom: calc(env(safe-area-inset-bottom) + 14px);
+    right: 14px;
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+    font-size: 18px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  .icon-btn:active { transform: scale(0.92); }
+
+  /* Minimap */
+  #minimap {
+    position: absolute;
+    bottom: calc(env(safe-area-inset-bottom) + 14px);
+    left: 14px;
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+    border: 3px solid #fff;
+  }
+
+  /* Online team score bar */
+  .team-bar {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 52px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+    font-weight: 900;
+    font-size: 15px;
+    font-family: "Barlow Condensed", "Pretendard", sans-serif;
+    white-space: nowrap;
+  }
+  .team-bar.on { display: flex; }
+  .team-bar .tb-blue { color: #2563eb; }
+  .team-bar .tb-red { color: #dc2626; }
+  .team-bar .tb-vs { font-size: 11px; color: #64748b; }
+
+  /* 팀전 타이머 (상단 중앙) */
+  .team-timer {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 86px;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.82);
+    color: #fff;
+    font-family: "Barlow Condensed", "Pretendard", sans-serif;
+    font-weight: 900;
+    font-size: 24px;
+    letter-spacing: 1px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+  }
+  .team-timer.on { display: flex; }
+  .hud.team-mode .team-timer { z-index: 2; }
+  .team-timer.warn { background: #dc2626; animation: timerPulse 0.5s ease-in-out infinite alternate; }
+  @keyframes timerPulse {
+    from { transform: translateX(-50%) scale(1); }
+    to { transform: translateX(-50%) scale(1.12); }
+  }
+  /* 부활 카운트다운 배지 (좌상단 파랑 / 우상단 빨강) */
+  .respawn-badge {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 58px);
+    display: none;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    color: #fff;
+    font-weight: 900;
+    font-size: 13px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+    white-space: nowrap;
+  }
+  .respawn-badge.blue { left: 12px; background: #2563eb; }
+  .respawn-badge.red { right: 12px; background: #dc2626; }
+  .respawn-badge.on { display: flex; }
+  /* 팀전에서 타이머와 점수 pills가 겹치지 않게 좌우 폭 제한 */
+  .hud.team-mode .score-box { max-width: calc(50vw - 58px); }
+  /* 2인 팀전(위아래 분할)에서는 파랑(P1)이 아래쪽이므로 부활 배지도 아래 블록 왼쪽에 */
+  .hud.pvp-mode .respawn-badge.blue { top: calc(50% + 56px); }
+
+  /* Overlays */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 20px);
+    background: radial-gradient(circle at 50% 45%, rgba(255,255,255,0.32), rgba(15,23,42,0.22));
+    z-index: 12;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .overlay.hidden { display: none; }
+  .overlay.sheet {
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    justify-content: flex-end;
+    padding: 0;
+  }
+
+  .logo-wrap {
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .logo {
+    font-family: "Black Han Sans", "Pretendard", sans-serif;
+    font-weight: 900;
+    font-size: clamp(40px, 11vw, 60px);
+    line-height: 0.96;
+    color: #1e293b;
+    letter-spacing: -1.5px;
+    text-shadow: 0 5px 0 rgba(255, 255, 255, 0.95), 0 12px 24px rgba(15, 23, 42, 0.2);
+  }
+  .logo span { color: #ef4444; font-family: "Barlow Condensed", "Pretendard", sans-serif; letter-spacing: 0; }
+  .best-tag {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 800;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+  }
+
+  .card {
+    width: min(352px, 100%);
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-radius: 22px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+  }
+  .card.wide { width: min(400px, 100%); }
+
+  .mode-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    background: #e2e8f0;
+    padding: 4px;
+    border-radius: 14px;
+  }
+  .mode-tab {
+    height: 38px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .mode-tab.active {
+    background: #fff;
+    color: #0f172a;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  }
+
+  .name-input {
+    width: 100%;
+    height: 42px;
+    border-radius: 14px;
+    border: 2px solid #e2e8f0;
+    background: #fff;
+    padding: 0 14px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    text-align: center;
+    outline: none;
+  }
+  .name-input:focus { border-color: #3b82f6; }
+
+  .skins {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .skin-btn {
+    height: 84px;
+    border-radius: 16px;
+    border: 3px solid transparent;
+    background: #f8fafc;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.1s ease, border-color 0.1s ease, box-shadow 0.1s ease;
+    box-shadow: 0 3px 0 rgba(15, 23, 42, 0.12);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 5px 4px;
+  }
+  .skin-btn img {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    pointer-events: none;
+    background: #e2e8f0;
+  }
+  .skin-btn .sname {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--ink);
+    line-height: 1;
+    pointer-events: none;
+  }
+  .skin-btn .badge {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 6px;
+    border-radius: 999px;
+    color: #fff;
+    display: none;
+  }
+  .skin-btn.p1 {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25), 0 4px 0 rgba(37, 99, 235, 0.35);
+    transform: scale(1.03);
+  }
+  .skin-btn.p1 .badge.b1 { display: block; background: #2563eb; }
+  .skin-btn.p2 {
+    border-color: #ef4444;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25), 0 4px 0 rgba(239, 68, 68, 0.35);
+    transform: scale(1.03);
+  }
+  .skin-btn.p2 .badge.b2 { display: block; background: #ef4444; }
+  .skin-btn:active { transform: scale(0.96); }
+
+  .photo-btn {
+    width: 100%;
+    height: 42px;
+    border-radius: 14px;
+    border: 2px dashed #93c5fd;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .photo-btn.on { border-style: solid; border-color: #2563eb; background: #dbeafe; }
+  .line-input { height: 38px; font-size: 14px; border-radius: 12px; background: #fffdf5; border-color: #fde68a; }
+  .line-input:focus { border-color: #f59e0b; }
+  .line-input::placeholder { color: #b8a26a; font-weight: 700; }
+  .photo-btn:active { transform: scale(0.98); }
+  .photo-btn .x {
+    margin-left: 4px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    color: #64748b;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 1px 4px rgba(15,23,42,.18);
+  }
+
+  .hint-line {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    text-align: center;
+    min-height: 16px;
+  }
+
+  .play-btn {
+    width: 100%;
+    height: 52px;
+    border-radius: 16px;
+    border: none;
+    background: #22c55e;
+    color: #fff;
+    font-family: "Barlow Condensed", "Pretendard", sans-serif;
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 1.5px;
+    box-shadow: 0 6px 0 #15803d, 0 12px 24px rgba(34, 197, 94, 0.36);
+    cursor: pointer;
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+  }
+  .play-btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #15803d;
+  }
+  .play-btn:disabled {
+    background: #cbd5e1;
+    box-shadow: none;
+    color: #f8fafc;
+    cursor: default;
+  }
+  .ob-msg { min-height: 18px; font-size: 12px; font-weight: 800; color: #dc2626; text-align: center; }
+  #onboardOverlay { z-index: 35; }
+  .ob-msg.ok { color: #16a34a; }
+  .ob-title { font-size: 20px; font-weight: 900; color: var(--ink); }
+
+  .friend-btn {
+    width: 100%;
+    height: 44px;
+    border-radius: 14px;
+    border: none;
+    background: linear-gradient(135deg, #6366f1, #3b82f6);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 900;
+    box-shadow: 0 5px 0 #3730a3;
+    cursor: pointer;
+  }
+  .friend-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #3730a3; }
+
+  .result-title {
+    font-family: "Black Han Sans", "Pretendard", sans-serif;
+    font-size: 30px;
+    color: var(--ink);
+    margin: 2px 0 0;
+    text-align: center;
+  }
+  .result-title.win { color: #eab308; text-shadow: 0 2px 0 #a16207; }
+  .stats {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .stat {
+    background: #f1f5f9;
+    border-radius: 14px;
+    padding: 10px 6px;
+    text-align: center;
+  }
+  .stat .num {
+    font-family: "Barlow Condensed", "Pretendard", sans-serif;
+    font-size: 24px;
+    font-weight: 900;
+    color: var(--ink);
+    line-height: 1;
+  }
+  .stat .lbl {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .sub-btn {
+    width: 100%;
+    height: 44px;
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    background: #fff;
+    color: var(--ink);
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .sub-btn:active { transform: scale(0.98); }
+  .sub-btn.primary { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+  .sub-btn.danger { color: #dc2626; border-color: #fecaca; }
+
+  .toast {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 60px);
+    left: 50%;
+    transform: translateX(-50%) scale(0.9);
+    background: rgba(15, 23, 42, 0.88);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 60;
+    white-space: nowrap;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+
+  /* ---- Social sheet ---- */
+  .sheet-panel {
+    width: min(430px, 100%);
+    max-height: 88vh;
+    overflow-y: auto;
+    touch-action: pan-y;
+    background: #fff;
+    border-radius: 24px 24px 0 0;
+    padding: 16px 16px calc(env(safe-area-inset-bottom) + 18px);
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sheet-title {
+    font-size: 19px;
+    font-weight: 900;
+    color: var(--ink);
+    margin: 0;
+  }
+  .close-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 16px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .sec {
+    background: #f8fafc;
+    border-radius: 16px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sec-title {
+    font-size: 12px;
+    font-weight: 900;
+    color: #64748b;
+    letter-spacing: 0.2px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .row.wrap { flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .code-big {
+    font-family: "Barlow Condensed", "Pretendard", monospace;
+    font-size: 30px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border-radius: 12px;
+    padding: 6px 12px;
+    text-align: center;
+  }
+  .qr-box {
+    width: 176px;
+    height: 176px;
+    border-radius: 16px;
+    background: #fff;
+    border: 2px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+  }
+  .qr-box canvas { width: 160px; height: 160px; image-rendering: pixelated; }
+  .mini-input {
+    height: 42px;
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    background: #fff;
+    padding: 0 12px;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ink);
+    outline: none;
+    min-width: 0;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    text-align: center;
+  }
+  .mini-input:focus { border-color: #3b82f6; }
+  .btn {
+    height: 42px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: none;
+    background: #e2e8f0;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .btn.blue { background: #3b82f6; color: #fff; }
+  .btn.green { background: #22c55e; color: #fff; }
+  .btn.indigo { background: #6366f1; color: #fff; }
+  .btn.red { background: #ef4444; color: #fff; }
+  .btn:active { transform: scale(0.97); }
+  .btn.sm { height: 34px; padding: 0 10px; font-size: 12px; border-radius: 10px; }
+  .friend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 8px 10px;
+  }
+  .friend-item .fname { font-weight: 800; font-size: 14px; color: var(--ink); }
+  .friend-item .fcode { font-size: 11px; color: #64748b; font-weight: 700; letter-spacing: 1px; }
+  .muted-line { font-size: 12px; color: #94a3b8; font-weight: 700; text-align: center; padding: 2px 0; }
+  .privacy-row {
+    display: flex; align-items: center; gap: 8px; justify-content: center;
+    font-size: 13px; font-weight: 800; color: #334155; padding: 6px 8px;
+    background: #eef2ff; border-radius: 10px; cursor: pointer;
+  }
+  .privacy-row input { width: 18px; height: 18px; accent-color: #3b82f6; }
+
+  /* ---- Lobby ---- */
+  .lobby-panel {
+    width: min(430px, 100%);
+    max-height: 92vh;
+    overflow-y: auto;
+    touch-action: pan-y;
+    background: #fff;
+    border-radius: 24px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .team-pick {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .team-btn {
+    height: 48px;
+    border-radius: 14px;
+    border: 3px solid transparent;
+    font-size: 15px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .team-btn.blue { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+  .team-btn.red { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+  .team-btn.blue.sel { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.2); }
+  .team-btn.red.sel { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.2); }
+  .member-list { display: flex; flex-direction: column; gap: 6px; }
+  .member {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 12px;
+    background: #f8fafc;
+    font-weight: 800;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .member.p-blue { background: #eff6ff; }
+  .member.p-red { background: #fef2f2; }
+  .member img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #e2e8f0; }
+  .member .tag { margin-left: auto; font-size: 11px; font-weight: 900; padding: 3px 8px; border-radius: 999px; color: #fff; }
+  .tag.blue { background: #3b82f6; }
+  .tag.red { background: #ef4444; }
+  .tag.host { background: #f59e0b; }
+  .status-line { font-size: 12px; font-weight: 800; color: #64748b; text-align: center; min-height: 16px; }
+
+  /* ---- QR scanner ---- */
+  #scanOverlay {
+    background: rgba(8, 12, 20, 0.92);
+    z-index: 40;
+    gap: 14px;
+  }
+  .scan-frame {
+    position: relative;
+    width: min(300px, 78vw);
+    height: min(300px, 78vw);
+    border-radius: 26px;
+    overflow: hidden;
+    background: #000;
+    box-shadow: 0 0 0 3px rgba(255,255,255,.35), 0 12px 40px rgba(0,0,0,.45);
+  }
+  .scan-frame video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .scan-corner {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border: 5px solid #38bdf8;
+  }
+  .scan-corner.tl { top: 12px; left: 12px; border-right: none; border-bottom: none; border-radius: 10px 0 0 0; }
+  .scan-corner.tr { top: 12px; right: 12px; border-left: none; border-bottom: none; border-radius: 0 10px 0 0; }
+  .scan-corner.bl { bottom: 12px; left: 12px; border-right: none; border-top: none; border-radius: 0 0 0 10px; }
+  .scan-corner.br { bottom: 12px; right: 12px; border-left: none; border-top: none; border-radius: 0 0 10px 0; }
+  .scan-line {
+    position: absolute;
+    left: 12%;
+    right: 12%;
+    height: 3px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+    animation: scanMove 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes scanMove {
+    from { top: 14%; }
+    to { top: 84%; }
+  }
+  .scan-text { color: #e2e8f0; font-size: 14px; font-weight: 800; text-align: center; }
+  .scan-err { color: #fca5a5; font-size: 12px; font-weight: 700; text-align: center; max-width: 300px; }
+
+  /* ---- Photo crop ---- */
+  #cropOverlay { z-index: 45; background: rgba(8, 12, 20, 0.92); gap: 14px; }
+  .crop-stage {
+    position: relative;
+    width: min(280px, 72vw);
+    height: min(280px, 72vw);
+    border-radius: 50%;
+    overflow: hidden;
+    background: #1e293b;
+    box-shadow: 0 0 0 4px #fff, 0 12px 36px rgba(0,0,0,.4);
+    touch-action: none;
+  }
+  .crop-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .crop-zoom { width: min(280px, 72vw); accent-color: #38bdf8; }
+  .crop-text { color: #e2e8f0; font-size: 13px; font-weight: 800; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div class="split-divider" id="splitDivider"></div>
+
+<div class="hud" id="hud">
+  <div class="score-box" id="hudBox1">
+    <span class="split-badge" id="p1Badge" style="display:none;background:#2563eb;">P1</span>
+    <div class="pill"><span class="dot" id="hudDot"></span><span id="hudPct">0.0%</span></div>
+    <div class="pill kills">👑 <span id="hudKills">0</span></div>
+    <div class="pill boost" id="hudBoost">⚡ BOOST</div>
+  </div>
+  <div class="team-timer" id="teamTimer">1:30</div>
+  <div class="respawn-badge blue" id="respawnBlue"></div>
+  <div class="respawn-badge red" id="respawnRed"></div>
+  <div class="team-bar" id="teamBar">
+    <span class="tb-blue">🔵 <span id="teamBluePct">0.0%</span></span>
+    <span class="tb-vs">VS</span>
+    <span class="tb-red">🔴 <span id="teamRedPct">0.0%</span></span>
+  </div>
+  <div class="score-box p2" id="hudBox2" style="display:none;">
+    <span class="split-badge" style="background:#ef4444;">P2</span>
+    <div class="pill"><span class="dot" id="hudDot2"></span><span id="hudPct2">0.0%</span></div>
+    <div class="pill kills">👑 <span id="hudKills2">0</span></div>
+    <div class="pill boost" id="hudBoost2">⚡ BOOST</div>
+  </div>
+  <div class="board" id="board"></div>
+  <canvas id="minimap" width="168" height="168"></canvas>
+  <div class="hud-controls">
+    <button class="icon-btn" id="btnMute" aria-label="Sound">🔊</button>
+    <button class="icon-btn" id="btnHome" aria-label="Home">🏠</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Start Screen -->
+<div class="overlay" id="startOverlay">
+  <div class="logo-wrap">
+    <div class="logo">영역전개 <span>io</span></div>
+    <div class="best-tag" id="bestTag">최고 0.0% | 우승 0회</div>
+  </div>
+  <div class="card">
+    <div class="mode-tabs">
+      <button class="mode-tab active" id="tabSolo">1인 vs 봇</button>
+      <button class="mode-tab" id="tabPvp">2인 팀전</button>
+    </div>
+    <input class="name-input" id="nameInput" maxlength="10" placeholder="닉네임" autocomplete="off" />
+    <div class="skins" id="skinGrid"></div>
+    <button class="photo-btn" id="photoBtn">📷 내 사진 올리기</button>
+    <input class="name-input line-input" id="attackLineInput" maxlength="20" placeholder="공격 말풍선 대사 (예: 영역전개!)" autocomplete="off" />
+    <div class="hint-line" id="hintLine">캐릭터를 골라 주세요</div>
+    <button class="play-btn" id="playBtn">PLAY</button>
+    <button class="friend-btn" id="friendBtn">👥 친구 / 멀티플레이</button>
+  </div>
+</div>
+
+<!-- End Screen -->
+<div class="overlay hidden" id="endOverlay">
+  <div class="card">
+    <div class="result-title" id="resultTitle">GAME OVER</div>
+    <div class="stats">
+      <div class="stat"><div class="num" id="statPct">0%</div><div class="lbl" id="lblStat1">점령률</div></div>
+      <div class="stat"><div class="num" id="statKills">0</div><div class="lbl" id="lblStat2">처치</div></div>
+      <div class="stat"><div class="num" id="statBest">0%</div><div class="lbl" id="lblStat3">최고 기록</div></div>
+    </div>
+    <button class="play-btn" id="retryBtn">PLAY AGAIN</button>
+    <button class="sub-btn" id="backHomeBtn">캐릭터 선택</button>
+  </div>
+</div>
+
+<!-- First-launch ID setup (필수, 건너뛰기 없음) -->
+<div class="overlay hidden" id="onboardOverlay">
+  <div class="logo-wrap">
+    <div class="logo">영역전개 <span>io</span></div>
+  </div>
+  <div class="card">
+    <div class="ob-title">내 아이디 설정</div>
+    <input class="name-input" id="obIdInput" maxlength="16" placeholder="아이디 (영문 소문자, 숫자, _)" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    <input class="name-input" id="obNameInput" maxlength="10" placeholder="닉네임 (비워도 돼요)" autocomplete="off" />
+    <div class="ob-msg" id="obMsg"></div>
+    <button class="play-btn" id="obStartBtn" disabled>시작하기</button>
+  </div>
+</div>
+
+<!-- Social / Friends Sheet -->
+<div class="overlay sheet hidden" id="socialOverlay">
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <h2 class="sheet-title">👥 친구 / 멀티플레이</h2>
+      <button class="close-btn" id="socialCloseBtn" aria-label="닫기">✕</button>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">내 아이디</div>
+      <div class="code-big" id="myCode">------</div>
+      <div class="qr-box" id="myQrBox"></div>
+      <div class="muted-line" id="myCodeHint">친구가 내 QR이나 아이디로 친구 추가를 해요</div>
+      <label class="privacy-row"><input type="checkbox" id="photoPrivacyChk" checked /> 🔒 친구에게만 내 사진 공개</label>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">친구 추가</div>
+      <div class="row">
+        <button class="btn indigo grow" id="scanFriendBtn">📷 QR 스캔</button>
+      </div>
+      <div class="row">
+        <input class="mini-input grow" id="friendCodeInput" maxlength="16" placeholder="친구 아이디" autocomplete="off" autocapitalize="off" />
+        <button class="btn blue" id="addFriendBtn">🔍 아이디 검색</button>
+      </div>
+      <div class="friend-list" id="friendList"></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">같이 하기</div>
+      <button class="btn green" id="createRoomBtn" style="height:46px;font-size:15px;">🎮 방 만들기</button>
+      <div class="row">
+        <input class="mini-input grow" id="roomCodeInput" maxlength="6" placeholder="방 코드 6자리" autocomplete="off" />
+        <button class="btn blue" id="joinRoomBtn">참가</button>
+      </div>
+      <div class="muted-line">방 코드나 방 QR로 친구와 실시간 대전</div>
+    </div>
+  </div>
+</div>
+
+<!-- Lobby -->
+<div class="overlay hidden" id="lobbyOverlay">
+  <div class="lobby-panel">
+    <div class="sheet-head">
+      <h2 class="sheet-title">🎮 대기실</h2>
+      <button class="close-btn" id="lobbyCloseBtn" aria-label="나가기">✕</button>
+    </div>
+    <div class="code-big" id="lobbyCode">------</div>
+    <div class="qr-box" id="lobbyQrBox"></div>
+    <div class="muted-line" id="lobbyShareHint">QR을 보여 주거나 방 코드를 불러 주세요</div>
+    <div class="row">
+      <button class="btn grow" id="copyCodeBtn">📋 방 코드 복사</button>
+      <button class="btn indigo grow" id="lobbyScanBtn">📷 QR 스캔</button>
+    </div>
+    <div class="sec-title">내 팀</div>
+    <div class="team-pick">
+      <button class="team-btn blue sel" id="pickBlue">🔵 파랑팀</button>
+      <button class="team-btn red" id="pickRed">🔴 빨강팀</button>
+    </div>
+    <div class="sec-title">접속한 친구 <span id="memberCount">0</span>/8</div>
+    <div class="member-list" id="memberList"></div>
+    <div class="status-line" id="lobbyStatus"></div>
+    <button class="play-btn" id="lobbyStartBtn" style="display:none;">START</button>
+    <div class="muted-line" id="lobbyWaitText" style="display:none;">방장이 시작하면 게임이 열려요</div>
+    <button class="sub-btn danger" id="leaveRoomBtn">방 나가기</button>
+  </div>
+</div>
+
+<!-- QR Scanner -->
+<div class="overlay hidden" id="scanOverlay">
+  <div class="scan-frame">
+    <video id="scanVideo" playsinline muted></video>
+    <div class="scan-corner tl"></div>
+    <div class="scan-corner tr"></div>
+    <div class="scan-corner bl"></div>
+    <div class="scan-corner br"></div>
+    <div class="scan-line"></div>
+  </div>
+  <div class="scan-text" id="scanText">QR을 사각형 안에 맞춰 주세요</div>
+  <div class="scan-err" id="scanErr"></div>
+  <button class="btn" id="scanCancelBtn" style="background:#334155;color:#fff;">닫기</button>
+</div>
+
+<!-- Photo Crop -->
+<div class="overlay hidden" id="cropOverlay">
+  <div class="crop-text">사진을 끌어서 맞추고 크기를 조절하세요</div>
+  <div class="crop-stage" id="cropStage"><canvas id="cropCanvas" width="512" height="512"></canvas></div>
+  <input class="crop-zoom" id="cropZoom" type="range" min="1" max="3.5" step="0.01" value="1" />
+  <div class="row">
+    <button class="btn" id="cropCancelBtn">취소</button>
+    <button class="btn blue" id="cropOkBtn">✅ 이 사진 사용</button>
+  </div>
+</div>
+
+<input type="file" id="photoFile" accept="image/*" style="display:none" />
+
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jsQR.js"></script>
+<script src="js/avatars.js"></script>
+<script src="js/net.js"></script>
+<script src="js/game.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+</script>
+</body>
+</html>
