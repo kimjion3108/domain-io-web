@@ -92,6 +92,13 @@
   const lblStat2 = $('lblStat2');
   const lblStat3 = $('lblStat3');
   const toastEl = $('toast');
+  const buffBanner = $('buffBanner');
+  const buffPill = $('buffPill');
+  const buffPillIcon = $('buffPillIcon');
+  const buffPillName = $('buffPillName');
+  const buffPillTime = $('buffPillTime');
+  const buffPillBar = $('buffPillBar');
+  const streakEl = $('streakBanner');
 
   let toastTimer = null;
   function showToast(text) {
@@ -99,6 +106,21 @@
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1700);
+  }
+
+  // 연속 처치 스트릭 배너 (더불 킬 / 트리플 킬 / 전설의 등장)
+  let streakTimer = null;
+  function showKillStreak(n) {
+    if (!streakEl || !n || n < 2) return;
+    const label = n >= 4 ? '전설의 등장!' : n === 3 ? '트리플 킬!' : '더블 킬!';
+    streakEl.textContent = label;
+    streakEl.style.color = n >= 4 ? '#fde047' : n === 3 ? '#fdba74' : '#a5f3fc';
+    streakEl.classList.remove('show');
+    void streakEl.offsetWidth;
+    streakEl.classList.add('show');
+    clearTimeout(streakTimer);
+    streakTimer = setTimeout(() => streakEl.classList.remove('show'), 1500);
+    playTone(n >= 4 ? 980 : n === 3 ? 860 : 740, 0.16, 'triangle', 0.09, 260);
   }
 
   // ---- Audio ----
@@ -135,7 +157,7 @@
   let pvpPickTarget = 1;
 
   function getSkinList() {
-    const arr = MASCOTS.map(m => ({ id: m.id, label: m.label, src: AV.svgUrl(m.id), palette: m.palette }));
+    const arr = MASCOTS.map(m => ({ id: m.id, label: m.label, src: AV.svgUrl(m.id), palette: m.palette, hue: m.hue }));
     if (photoP1) arr.push({ id: 'photo', label: '내 사진', src: photoP1, palette: PALETTES.blue });
     if (photoP2) arr.push({ id: 'photo2', label: 'P2 사진', src: photoP2, palette: PALETTES.red });
     return arr;
@@ -145,7 +167,7 @@
     const found = list.find(s => s.id === id);
     if (found) return found;
     const m = MASCOTS[0];
-    return { id: m.id, label: m.label, src: AV.svgUrl(m.id), palette: m.palette };
+    return { id: m.id, label: m.label, src: AV.svgUrl(m.id), palette: m.palette, hue: m.hue };
   }
   let selectedSkinId = storage.get('dio_skin', 'cloud');
   if (!getSkinList().some(s => s.id === selectedSkinId)) selectedSkinId = 'cloud';
@@ -179,7 +201,7 @@
     if (gameMode === 'solo') {
       hintLine.textContent = '캐릭터를 골라 주세요';
     } else if (gameMode === 'pvp') {
-      hintLine.textContent = pvpPickTarget === 1 ? 'P1(아래) 캐릭터를 눌러 선택' : 'P2(위) 캐릭터를 눌러 선택';
+      hintLine.textContent = (pvpPickTarget === 1 ? 'P1(아래) 캐릭터를 선택' : 'P2(위) 캐릭터를 선택') + ' (한 폰 2인 분할 대전)';
     }
     refreshPhotoBtn();
     renderSkinPicker();
@@ -273,8 +295,12 @@
   const GRID_R_CELLS = WORLD_R / CELL;
   const GRID_R2 = GRID_R_CELLS * GRID_R_CELLS;
 
-  const V_SIZE = 1024;
+  // 영토 벡터 캔버스 해상도: 1024는 고DPI 폰에서 크게 확대되어 테두리가 뭉개졌다.
+  // 2048로 올려 색칠 가장자리를 선명하게 유지한다.
+  const V_SIZE = 2048;
   const V_SCALE = V_SIZE / WORLD_SIZE;
+  // 아래쪽 그림자 층은 테두리 바로 밑에 살짝 비치는 용도라 1024면 충분하고, 갱신 비용을 줄인다.
+  const SIDE_SIZE = 1024;
   const V_HALF = WORLD_SIZE / 2;
 
   const WALL_BOOST_BAND = 74;
@@ -297,9 +323,14 @@
   let totalPlayableCells = 0;
 
   const sideCanvas = document.createElement('canvas');
-  sideCanvas.width = V_SIZE;
-  sideCanvas.height = V_SIZE;
+  sideCanvas.width = SIDE_SIZE;
+  sideCanvas.height = SIDE_SIZE;
   const sideCtx = sideCanvas.getContext('2d');
+
+  const sideScratch = document.createElement('canvas');
+  sideScratch.width = SIDE_SIZE;
+  sideScratch.height = SIDE_SIZE;
+  const sideScratchCtx = sideScratch.getContext('2d');
 
   const scratchCanvas = document.createElement('canvas');
   scratchCanvas.width = V_SIZE;
@@ -436,18 +467,18 @@
   }
 
   function rebuildSideCanvas() {
-    sideCtx.clearRect(0, 0, V_SIZE, V_SIZE);
+    sideCtx.clearRect(0, 0, SIDE_SIZE, SIDE_SIZE);
     for (const e of entities) {
       if (!e.vCanvas) continue;
-      scratchCtx.save();
-      scratchCtx.globalCompositeOperation = 'source-over';
-      scratchCtx.clearRect(0, 0, V_SIZE, V_SIZE);
-      scratchCtx.drawImage(e.vCanvas, 0, 0);
-      scratchCtx.globalCompositeOperation = 'source-in';
-      scratchCtx.fillStyle = e.palette.side;
-      scratchCtx.fillRect(0, 0, V_SIZE, V_SIZE);
-      scratchCtx.restore();
-      sideCtx.drawImage(scratchCanvas, 0, 0);
+      sideScratchCtx.save();
+      sideScratchCtx.globalCompositeOperation = 'source-over';
+      sideScratchCtx.clearRect(0, 0, SIDE_SIZE, SIDE_SIZE);
+      sideScratchCtx.drawImage(e.vCanvas, 0, 0, SIDE_SIZE, SIDE_SIZE);
+      sideScratchCtx.globalCompositeOperation = 'source-in';
+      sideScratchCtx.fillStyle = e.palette.side;
+      sideScratchCtx.fillRect(0, 0, SIDE_SIZE, SIDE_SIZE);
+      sideScratchCtx.restore();
+      sideCtx.drawImage(sideScratch, 0, 0);
     }
     sideDirty = false;
   }
@@ -467,7 +498,7 @@
         }
       }
     }
-    sideCtx.clearRect(0, 0, V_SIZE, V_SIZE);
+    sideCtx.clearRect(0, 0, SIDE_SIZE, SIDE_SIZE);
     sideDirty = true;
     territoryDirty = true;
   }
@@ -537,9 +568,12 @@
     const gy1 = Math.min(GRID - 1, Math.ceil((maxY + pad) / CELL + HALF));
     const bw = gx1 - gx0 + 1, bh = gy1 - gy0 + 1;
     if (bw <= 0 || bh <= 0) return;
+    // 마스크 캔버스는 항상 (0,0)부터 bw×bh 영역에만 그리고 읽는다.
+    // (gx0, gy0)를 빼고 그리면서 (gx0, gy0)에서 읽던 이전 코드는 좌표가 어긋나
+    // 로직(owner)과 벡터(vCanvas)가 서로 다른 칸을 칠하는 원인이었다.
     polyMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
-    polyMaskCtx.clearRect(gx0, gy0, bw, bh);
-    // world → grid pixel: px = wx / CELL + HALF ,  py = wy / CELL + HALF
+    polyMaskCtx.clearRect(0, 0, bw, bh);
+    // world → grid pixel: px = wx / CELL + HALF - gx0 ,  py = wy / CELL + HALF - gy0
     polyMaskCtx.setTransform(1 / CELL, 0, 0, 1 / CELL, HALF - gx0, HALF - gy0);
     polyMaskCtx.beginPath();
     polyMaskCtx.moveTo(pts[0].x, pts[0].y);
@@ -547,12 +581,13 @@
     polyMaskCtx.closePath();
     polyMaskCtx.fillStyle = '#ffffff';
     polyMaskCtx.fill();
-    polyMaskCtx.lineWidth = 2.2 * CELL;
+    // 벡터 폴리곤 테두리(vectorStampPolygon: max(1.5, 2.6*V_SCALE)px)와 같은 두께를 월드 단위로 사용
+    polyMaskCtx.lineWidth = Math.max(1.5 / V_SCALE, 2.6);
     polyMaskCtx.lineJoin = 'round';
     polyMaskCtx.strokeStyle = '#ffffff';
     polyMaskCtx.stroke();
     polyMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
-    const img = polyMaskCtx.getImageData(gx0, gy0, bw, bh).data;
+    const img = polyMaskCtx.getImageData(0, 0, bw, bh).data;
     let changed = false;
     for (let y = 0; y < bh; y++) {
       const rowOff = (gy0 + y) * GRID + gx0;
@@ -686,6 +721,17 @@
   let teamTimeLeft = 90;
   let teamEnding = false;
 
+  // ---- 싱글플레이 2분마다 밸런스 뽑기 버프 ----
+  const SOLO_BUFF_INTERVAL = 120; // 초
+  const SOLO_BUFFS = [
+    { id: 'speed', name: '스피드 업', icon: '⚡', dur: 10, color: '#f59e0b', desc: '이동속도 +45%' },
+    { id: 'invincible', name: '무적', icon: '🛡️', dur: 5, color: '#60a5fa', desc: '어떤 공격에도 죽지 않음' },
+    { id: 'territory', name: '영토 가시', icon: '🌵', dur: 8, color: '#f472b6', desc: '내 땅에 들어온 적 즉시 KO' },
+  ];
+  let soloBuffTimer = 0;
+  let soloBuff = null; // { def, t, dur }
+  let buffDraw = null; // { t, phase, chosen, lastIcon, rollDur, landDur, outDur }
+
   const BLUE_TEAM = { main: '#3b82f6', side: '#1d4ed8', trail: '#93c5fd', light: '#60a5fa' };
   const RED_TEAM = { main: '#ef4444', side: '#b91c1c', trail: '#fca5a5', light: '#f87171' };
 
@@ -695,7 +741,8 @@
   }
   function setTeamHud(on) {
     teamTimerEl.classList.toggle('on', on);
-    boardEl.style.top = on ? '112px' : '12px';
+    // 인라인 top이 CSS의 safe-area 여백을 덮어쓰면 상태 바에 첫 줄(1위/플레이어)이 가려진다.
+    boardEl.style.top = on ? 'calc(env(safe-area-inset-top) + 112px)' : '';
     if (!on) {
       teamTimerEl.classList.remove('warn');
       respawnBlueEl.classList.remove('on');
@@ -728,7 +775,7 @@
       respawnTimer: 0,
       x: 0, y: 0, angle: 0, targetAngle: 0,
       baseSpeed: controlType === 'bot' ? 156 : 172,
-      wallBoost: 0, wasBoosting: false, boostTrailTick: 0, wallBoostDir: 0,
+      wallBoost: 0, wasBoosting: false, boostTrailTick: 0, wallBoostDir: 0, wallFlipHold: 0,
       turnSpeed: 5.8,
       outside: false,
       trail: [],
@@ -736,6 +783,7 @@
       aiTimer: 0, aiState: 'expand', aiCurve: 0,
       justCaptured: 0,
       kills: 0,
+      killStreak: 0, lastKillAt: 0,
       clashRef: null, clashCooldown: 0,
       holdingPad: null, expandingRef: null,
       jumpZ: 0, jumpScale: 1, padLastTick: 4,
@@ -761,25 +809,137 @@
     netEvents.push({ k: 'say', id: e.id, tx: line });
   }
 
-  function findSpawnPoint(minDist = 180) {
-    for (let tries = 0; tries < 70; tries++) {
+  // ---- Safe spawn: 남의 땅 위에 생기거나 부활하지 않는다 ----
+  function ownerBelongsTo(e, o) {
+    if (o === OWNER_EMPTY || o === OWNER_OOB) return false;
+    if (o === e.id) return true;
+    if (!isTeamMode()) return false;
+    const oe = entityById.get(o);
+    return !!(oe && oe.team === e.team);
+  }
+
+  // 스폰 디스크(반지름 48) 안쪽이 전부 빈 땅(need='empty') 또는 내 팀 땅(need='team')이어야 한다
+  function spawnDiscClear(x, y, e, need) {
+    if (Math.hypot(x, y) > WORLD_R - 40) return false;
+    const cgx = x / CELL + HALF, cgy = y / CELL + HALF;
+    const rc = 48 / CELL + 0.35;
+    const rc2 = rc * rc;
+    const x0 = Math.max(0, Math.floor(cgx - rc)), x1 = Math.min(GRID - 1, Math.ceil(cgx + rc));
+    const y0 = Math.max(0, Math.floor(cgy - rc)), y1 = Math.min(GRID - 1, Math.ceil(cgy + rc));
+    for (let gy = y0; gy <= y1; gy++) {
+      const dy = gy + 0.5 - cgy;
+      for (let gx = x0; gx <= x1; gx++) {
+        const dx = gx + 0.5 - cgx;
+        if (dx * dx + dy * dy > rc2) continue;
+        const o = owner[gy * GRID + gx];
+        if (o === OWNER_OOB) return false;
+        if (need === 'team') {
+          if (!ownerBelongsTo(e, o)) return false;
+        } else if (o !== OWNER_EMPTY) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function findNearestEnemyDist(x, y, e) {
+    let minD = 1e9;
+    for (const other of entities) {
+      if (other === e || !other.alive) continue;
+      if (isTeamMode() && other.team === e.team) continue;
+      const dd = Math.hypot(other.x - x, other.y - y);
+      if (dd < minD) minD = dd;
+    }
+    return minD;
+  }
+
+  // 중립(빈) 땅에서만: 싱글 봇 부활, 새 봇/새 플레이어 첫 스폰, 타이틀 데모용
+  function findNeutralSpawnPoint(e, minDist = 165) {
+    for (let tries = 0; tries < 120; tries++) {
       const ang = Math.random() * Math.PI * 2;
-      const dist = WORLD_R * (0.28 + Math.random() * 0.5);
-      const x = Math.cos(ang) * dist;
-      const y = Math.sin(ang) * dist;
-      if (getOwnerAt(x, y) !== OWNER_EMPTY) continue;
+      const dist = WORLD_R * (0.22 + Math.random() * 0.56);
+      const x = Math.cos(ang) * dist, y = Math.sin(ang) * dist;
+      if (!spawnDiscClear(x, y, e, 'empty')) continue;
       let ok = true;
-      for (const e of entities) {
-        if (e.alive && Math.hypot(e.x - x, e.y - y) < minDist) { ok = false; break; }
+      for (const other of entities) {
+        if (other === e || !other.alive) continue;
+        if (Math.hypot(other.x - x, other.y - y) < minDist) { ok = false; break; }
       }
       if (ok) return { x, y };
     }
+    // 넓게 훑기: 스폰 디스크 전체가 빈 땅인 곳 중 적과 가장 먼 곳
+    let best = null, bestScore = -1;
+    const stride = 8;
+    for (let gy = 0; gy < GRID; gy += stride) {
+      for (let gx = 0; gx < GRID; gx += stride) {
+        if (owner[gy * GRID + gx] !== OWNER_EMPTY) continue;
+        const x = (gx + 0.5 - HALF) * CELL, y = (gy + 0.5 - HALF) * CELL;
+        if (!spawnDiscClear(x, y, e, 'empty')) continue;
+        const score = findNearestEnemyDist(x, y, e) + (WORLD_R - Math.hypot(x, y)) * 0.12;
+        if (score > bestScore) { bestScore = score; best = { x, y }; }
+      }
+    }
+    if (best) return best;
+    // 최후 fallback: 빈 땅 한 칸이라도 있으면 그 근처
+    for (let gy = 0; gy < GRID; gy += 2) {
+      for (let gx = 0; gx < GRID; gx += 2) {
+        if (owner[gy * GRID + gx] === OWNER_EMPTY) {
+          return { x: (gx + 0.5 - HALF) * CELL, y: (gy + 0.5 - HALF) * CELL };
+        }
+      }
+    }
     const ang = Math.random() * Math.PI * 2;
-    return { x: Math.cos(ang) * WORLD_R * 0.45, y: Math.sin(ang) * WORLD_R * 0.45 };
+    return { x: Math.cos(ang) * WORLD_R * 0.3, y: Math.sin(ang) * WORLD_R * 0.3 };
+  }
+
+  // 팀전 부활: 반드시 '우리 팀 땅' 안쪽에서만. 살아 있는 팀원 가까운 곳을 먼저 찾는다
+  function findTeamSpawnPoint(e) {
+    const mate = entities.find(x => x.alive && x.team === e.team && x.id !== e.id);
+    if (mate) {
+      const rings = [46, 62, 80, 100, 124, 150, 182, 218, 260, 310];
+      for (const rad of rings) {
+        for (let i = 0; i < 18; i++) {
+          const ang = (i / 18) * Math.PI * 2 + rad * 0.37;
+          const x = mate.x + Math.cos(ang) * rad, y = mate.y + Math.sin(ang) * rad;
+          if (spawnDiscClear(x, y, e, 'team')) return { x, y };
+        }
+      }
+    }
+    // 팀 영토 전체 훑기: 디스크가 전부 팀 땅인 곳 중 팀원과 가까운 곳
+    let best = null, bestScore = -Infinity;
+    const stride = 6;
+    for (let gy = 0; gy < GRID; gy += stride) {
+      for (let gx = 0; gx < GRID; gx += stride) {
+        if (!ownerBelongsTo(e, owner[gy * GRID + gx])) continue;
+        const x = (gx + 0.5 - HALF) * CELL, y = (gy + 0.5 - HALF) * CELL;
+        if (!spawnDiscClear(x, y, e, 'team')) continue;
+        const score = mate ? -Math.hypot(mate.x - x, mate.y - y) : Math.hypot(x, y);
+        if (score > bestScore) { bestScore = score; best = { x, y }; }
+      }
+    }
+    if (best) return best;
+    // 최후: 팀 땅 아무 칸이라도 (팀원과 가장 가까운 팀 땅 칸)
+    let fallback = null, fbDist = Infinity;
+    for (let gy = 0; gy < GRID; gy += 4) {
+      for (let gx = 0; gx < GRID; gx += 4) {
+        if (!ownerBelongsTo(e, owner[gy * GRID + gx])) continue;
+        const x = (gx + 0.5 - HALF) * CELL, y = (gy + 0.5 - HALF) * CELL;
+        const dd = mate ? Math.hypot(mate.x - x, mate.y - y) : Math.hypot(x, y);
+        if (dd < fbDist) { fbDist = dd; fallback = { x, y }; }
+      }
+    }
+    if (fallback) return fallback;
+    return findNeutralSpawnPoint(e, 120);
+  }
+
+  function resolveSpawnPos(e) {
+    if (isTeamMode() && mode === 'playing') return findTeamSpawnPoint(e);
+    return findNeutralSpawnPoint(e, 165);
   }
 
   function spawnEntity(e, fixedPos = null) {
-    const pos = fixedPos || findSpawnPoint(165);
+    const pos = fixedPos || resolveSpawnPos(e);
     e.x = pos.x; e.y = pos.y;
     e.angle = Math.random() * Math.PI * 2;
     e.targetAngle = e.angle;
@@ -789,12 +949,14 @@
     e.wallBoost = 0;
     e.wasBoosting = false;
     e.wallBoostDir = 0;
+    e.wallFlipHold = 0;
     e.clashRef = null;
     e.clashCooldown = 0.8;
     e.holdingPad = null;
     e.expandingRef = null;
     e.jumpZ = 0; e.jumpScale = 1;
     e.capturedFaces = [];
+    e.killStreak = 0; e.lastKillAt = 0;
     e.posHistory = [{ x: e.x, y: e.y }];
     e.aiState = 'expand';
     e.aiTimer = 1.0 + Math.random() * 1.4;
@@ -1031,14 +1193,113 @@
     territoryDirty = true;
   }
 
+  // ---- 싱글플레이 뽑기 버프 ----
+  function hasSoloBuff(e, type) {
+    return !!(soloBuff && soloBuff.def.id === type && e && e.id === 1 &&
+      gameMode === 'solo' && mode === 'playing' && e.alive);
+  }
+  function resetSoloBuffs() {
+    soloBuffTimer = 0;
+    soloBuff = null;
+    buffDraw = null;
+    if (buffBanner) { buffBanner.className = 'buff-banner'; buffBanner.innerHTML = ''; }
+    if (buffPill) buffPill.classList.remove('on');
+  }
+  function startSoloBuffDraw() {
+    const chosen = Math.floor(Math.random() * SOLO_BUFFS.length);
+    buffDraw = { t: 0, phase: 'roll', chosen, lastIcon: -1, rollDur: 1.15, landDur: 2.3, outDur: 0.35 };
+    playTone(520, 0.08, 'triangle', 0.07, 120);
+  }
+  function applySoloBuff(def) {
+    soloBuff = { def, t: def.dur, dur: def.dur };
+    const me = entityById.get(1);
+    if (me && me.alive) addFloat(me.x, me.y - 46, `${def.icon} ${def.name}!`, def.color);
+    playTone(760, 0.14, 'triangle', 0.09, 220);
+    setTimeout(() => playTone(1040, 0.16, 'sine', 0.07, 120), 90);
+  }
+  function updateSoloBuffs(dt) {
+    if (gameMode !== 'solo' || mode !== 'playing') return;
+    const me = entityById.get(1);
+    // 뽑기 연출 (룰렛처럼 번갈아 보이다가 당첨 버프로 멈춤)
+    if (buffDraw) {
+      const d = buffDraw;
+      d.t += dt;
+      if (d.phase === 'roll') {
+        const idx = Math.floor(d.t * 18) % SOLO_BUFFS.length;
+        if (idx !== d.lastIcon) {
+          d.lastIcon = idx;
+          const b = SOLO_BUFFS[idx];
+          buffBanner.className = 'buff-banner on rolling';
+          buffBanner.innerHTML = `<span class="bb-label">뽑기!</span><span class="bb-main" style="color:${b.color}">${b.icon} ${b.name}?</span>`;
+          playTone(420 + idx * 130, 0.04, 'square', 0.04);
+        }
+        if (d.t >= d.rollDur) {
+          d.phase = 'land'; d.t = 0;
+          const b = SOLO_BUFFS[d.chosen];
+          buffBanner.className = 'buff-banner on landed';
+          buffBanner.innerHTML = `<span class="bb-label">${b.icon} ${b.name}!</span><span class="bb-desc" style="color:${b.color}">${b.desc} (${b.dur}초)</span>`;
+          applySoloBuff(b);
+        }
+      } else if (d.phase === 'land') {
+        if (d.t >= d.landDur) { d.phase = 'out'; d.t = 0; buffBanner.className = 'buff-banner out'; }
+      } else if (d.phase === 'out') {
+        if (d.t >= d.outDur) { buffDraw = null; buffBanner.className = 'buff-banner'; buffBanner.innerHTML = ''; }
+      }
+    }
+    // 2분 타이머
+    soloBuffTimer += dt;
+    if (soloBuffTimer >= SOLO_BUFF_INTERVAL) {
+      soloBuffTimer -= SOLO_BUFF_INTERVAL;
+      if (!buffDraw) startSoloBuffDraw();
+    }
+    // 활성 버프 카운트다운
+    if (soloBuff) {
+      soloBuff.t -= dt;
+      if (soloBuff.t <= 0) {
+        soloBuff = null;
+        buffPill.classList.remove('on');
+      } else {
+        const b = soloBuff.def;
+        buffPill.classList.add('on');
+        buffPill.style.setProperty('--bc', b.color);
+        buffPillIcon.textContent = b.icon;
+        buffPillName.textContent = b.name;
+        buffPillTime.textContent = `${Math.ceil(soloBuff.t)}초`;
+        buffPillBar.style.width = `${Math.max(0, (soloBuff.t / soloBuff.dur) * 100)}%`;
+      }
+    } else {
+      buffPill.classList.remove('on');
+    }
+    // 영토 가시: 내 땅에 들어온 적은 즉시 KO
+    if (me && me.alive && hasSoloBuff(me, 'territory')) {
+      for (const other of entities) {
+        if (!other.alive || other.id === me.id || isSameTeam(other, me)) continue;
+        if (getOwnerAt(other.x, other.y) === me.id) killEntity(other, me);
+      }
+    }
+  }
+
+  // 싱글플레이: 살아 있는 봇이 하나도 없으면(전멸) 즉시 승리
+  function checkSoloWipeWin() {
+    if (mode !== 'playing' || gameMode !== 'solo') return;
+    const me = entityById.get(1);
+    if (!me || !me.alive) return;
+    if (!entities.some(x => x.isBot && x.alive)) finishGame(me, true, 'wipe');
+  }
+
   function killEntity(victim, killer) {
     if (!victim.alive) return;
+    // 무적 버프: 어떤 이유로도 죽지 않는다
+    if (hasSoloBuff(victim, 'invincible')) {
+      spawnBurst(victim.x, victim.y, '#93c5fd', 6);
+      return;
+    }
     if (victim.holdingPad) { victim.holdingPad.holder = null; victim.holdingPad.timer = 0; victim.holdingPad = null; }
     victim.alive = false;
     victim.outside = false;
     victim.trail.length = 0;
     victim.clashRef = null;
-    victim.respawnTimer = isTeamMode() ? 3.0 : 2.6;
+    victim.respawnTimer = 3.0;
     spawnBurst(victim.x, victim.y, victim.palette.main, 26);
     spawnBurst(victim.x, victim.y, '#ffffff', 10);
     // 처치한 상대가 살아 있으면 상대 땅을 전부 처치자 땅으로 먹는다!
@@ -1055,6 +1316,10 @@
 
     if (killer && killer.id !== victim.id) {
       killer.kills++;
+      // 킬 스트릭 (4.5초 안에 연속 처치)
+      const nowMs = performance.now();
+      killer.killStreak = (nowMs - (killer.lastKillAt || 0) <= 4500) ? (killer.killStreak || 0) + 1 : 1;
+      killer.lastKillAt = nowMs;
       const lastRef = killer.capturedFaces.length > 0 ? killer.capturedFaces[killer.capturedFaces.length - 1] : killer;
       killer.capturedFaces.push({
         faceId: victim.faceId,
@@ -1064,14 +1329,18 @@
         y: lastRef.y - Math.sin(killer.angle) * 34,
       });
       if (killer.capturedFaces.length > 10) killer.capturedFaces.shift();
-      netEvents.push({ k: 'ko', x: Math.round(victim.x), y: Math.round(victim.y), n: victim.name, ki: killer.id, av: victim.faceId, c: victim.palette.main });
+      netEvents.push({ k: 'ko', x: Math.round(victim.x), y: Math.round(victim.y), n: victim.name, ki: killer.id, av: victim.faceId, c: victim.palette.main, sk: killer.killStreak });
       say(killer);
       if (!killer.isBot) {
         shakeTime = 0.22; shakeMag = 7;
         playTone(580, 0.12, 'square', 0.08, 280);
         playTone(860, 0.18, 'triangle', 0.07, 160);
         addFloat(victim.x, victim.y - 24, 'KO!', '#ef4444');
-        if (gameMode !== 'online' || killer.id === net.myEid) showToast(`${victim.name} 처치!`);
+        const localKiller = gameMode !== 'online' || killer.id === net.myEid;
+        if (localKiller) {
+          showToast(`${victim.name} 처치!`);
+          showKillStreak(killer.killStreak);
+        }
       }
     }
 
@@ -1088,6 +1357,8 @@
       shakeTime = 0.3; shakeMag = 10;
       playTone(180, 0.3, 'sawtooth', 0.09, -90);
       finishGame(victim, false);
+    } else if (mode === 'playing' && gameMode === 'solo' && victim.isBot) {
+      checkSoloWipeWin();
     }
   }
 
@@ -1101,7 +1372,7 @@
     netEvents = [];
 
     const p1Skin = getSkinDef(selectedSkinId);
-    let p2Id = selectedSkin2Id !== selectedSkinId ? selectedSkin2Id : (selectedSkinId === 'cloud' ? 'flame' : 'cloud');
+    let p2Id = selectedSkin2Id !== selectedSkinId ? selectedSkin2Id : ((MASCOTS.find(m => m.id !== selectedSkinId) || MASCOTS[0]).id);
     const p2Skin = getSkinDef(p2Id);
     const typedName = (nameInput.value || '').trim().slice(0, 10);
 
@@ -1117,7 +1388,9 @@
       spawnEntity(p2, { x: 0, y: -260 });
 
       const used = new Set([p1Skin.id, p2Skin.id]);
-      const remFaces = MASCOTS.filter(s => !used.has(s.id)).slice(0, 4);
+      const pvpPool = MASCOTS.filter(s => !used.has(s.id));
+      for (let k = pvpPool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [pvpPool[k], pvpPool[j]] = [pvpPool[j], pvpPool[k]]; }
+      const remFaces = pvpPool.slice(0, 4);
       for (let i = 0; i < remFaces.length; i++) {
         const s = remFaces[i];
         const isBlue = i % 2 === 0;
@@ -1137,9 +1410,25 @@
       entities.push(p1);
       entityById.set(p1.id, p1);
       spawnEntity(p1, { x: 0, y: 0 });
-      // 6가지 색이 겹치지 않도록: 내 사진(파랑)이면 '구름'을 봇에서 제외
+      // 23종 캐릭터 중 플레이어 복을 뺌 나머지에서 무작위 5봇만 고른다 (매 판 다른 조합)
+      // 영토 색이 너무 비슷한 캐릭터(색상 차 24도 미만)는 같은 판 봇으로 겹치지 않게 한다
       const excludeId = (p1Skin.id === 'photo' || p1Skin.id === 'photo2') ? 'cloud' : p1Skin.id;
-      const remFaces = MASCOTS.filter(s => s.id !== excludeId);
+      const botPool = MASCOTS.filter(s => s.id !== excludeId);
+      for (let k = botPool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [botPool[k], botPool[j]] = [botPool[j], botPool[k]]; }
+      const usedHues = [];
+      if (p1Skin.hue != null) usedHues.push(p1Skin.hue);
+      const hueFar = h => h == null || usedHues.every(u => { const d = Math.abs(h - u); return Math.min(d, 360 - d) >= 24; });
+      const remFaces = [];
+      for (const s of botPool) {
+        if (remFaces.length >= 5) break;
+        if (!hueFar(s.hue)) continue;
+        remFaces.push(s);
+        if (s.hue != null) usedHues.push(s.hue);
+      }
+      for (const s of botPool) {
+        if (remFaces.length >= 5) break;
+        if (!remFaces.includes(s)) remFaces.push(s);
+      }
       for (let i = 0; i < remFaces.length; i++) {
         const s = remFaces[i];
         const bot = createEntity(i + 2, s.label, s.palette, s.id, 'bot', i + 2);
@@ -1182,25 +1471,28 @@
 
     inputAngle1 = null;
     inputAngle2 = null;
+    resetSoloBuffs();
     setupMatch(false);
     playTone(440, 0.1, 'triangle', 0.07, 180);
   }
 
-  function finishGame(targetEntity, won) {
+  function finishGame(targetEntity, won, reason) {
     mode = 'ended';
     pointer1 = null; pointer2 = null;
+    resetSoloBuffs();
     hud.classList.remove('active');
     splitDivider.classList.remove('active');
     teamBar.classList.remove('on');
 
     if (gameMode === 'solo') {
-      const finalPct = won ? 100 : (targetEntity ? targetEntity.pct : 0);
+      const wipeWin = won && reason === 'wipe';
+      const finalPct = won ? (wipeWin ? (targetEntity ? targetEntity.pct : 0) : 100) : (targetEntity ? targetEntity.pct : 0);
       if (finalPct > bestPct) {
         bestPct = finalPct;
         storage.set('dio_best_pct', bestPct.toFixed(1));
       }
       refreshBestTag();
-      resultTitle.textContent = won ? '100% WIN! 👑' : 'GAME OVER';
+      resultTitle.textContent = won ? (wipeWin ? 'WIN! 👑' : '100% WIN! 👑') : 'GAME OVER';
       resultTitle.className = 'result-title' + (won ? ' win' : '');
       lblStat1.textContent = '점령률';
       lblStat2.textContent = '처치';
@@ -1414,6 +1706,7 @@
 
   // ---- Update (simulation: solo, pvp, online host) ----
   function update(dt) {
+    updateSoloBuffs(dt);
     if (pads.length < MAX_PADS) {
       padRespawnTimer -= dt;
       if (padRespawnTimer <= 0) { spawnPad(); padRespawnTimer = 3.0; }
@@ -1568,20 +1861,10 @@
       if (!e.alive) {
         e.respawnTimer -= dt;
         if (e.respawnTimer <= 0 && (e.isBot || mode === 'title' || isTeamMode())) {
-          if (isTeamMode() && mode === 'playing') {
-            // 살아 있는 같은 팀원 옆에서 3초 후 부활
-            const mate = entities.find(x => x.alive && x.team === e.team && x.id !== e.id);
-            if (mate) {
-              const ang = Math.random() * Math.PI * 2;
-              let px = mate.x + Math.cos(ang) * 62, py = mate.y + Math.sin(ang) * 62;
-              if (Math.hypot(px, py) > WORLD_R - 30) { px = mate.x; py = mate.y; }
-              spawnEntity(e, { x: px, y: py });
-            } else {
-              spawnEntity(e, null);
-            }
-          } else {
-            spawnEntity(e, null);
-          }
+          // 팀전: 반드시 아군 땅 안에서만 부활 (적 땅/중립 땅 금지)
+          // 싱글 봇: 중립 빈 땅에서만 부활 (플레이어/다른 봇 땅 금지). 싱글 사람은 죽으면 끝이라 여기 오지 않는다
+          if (isTeamMode() && mode === 'playing') spawnEntity(e, findTeamSpawnPoint(e));
+          else spawnEntity(e, null);
         }
         continue;
       }
@@ -1614,22 +1897,43 @@
       const curDist = Math.hypot(e.x, e.y);
       const onWall = curDist >= WORLD_R - WALL_BOOST_BAND;
       if (onWall) {
-        const radAng = Math.atan2(e.y, e.x);
-        const inX = -Math.cos(radAng), inY = -Math.sin(radAng);
-        const tX = Math.cos(e.targetAngle), tY = Math.sin(e.targetAngle);
-        const pullingInward = (tX * inX + tY * inY) > 0.45;
+        // 반지름 방향 단위벡터 r과 탄젠트 단위벡터 t로만 계산한다.
+        // (기존: 각도 차이 1.1rad 기준으로 방향을 뒤집어,
+        //  조이스틱이 원을 따라 조금 늦게 돌면 벽에서 반대로 역회전했다)
+        const rx = e.x / (curDist || 1), ry = e.y / (curDist || 1);
+        const t1x = -ry, t1y = rx; // dir=+1 탄젠트
+        const wantX = Math.cos(e.targetAngle), wantY = Math.sin(e.targetAngle);
+        const pullingInward = (wantX * -rx + wantY * -ry) > 0.45;
         if (!pullingInward) {
-          // 벽 레일 방향(+1 시계 / -1 반시계)을 진입 시 한 번 정하고 유지한다 (문워크 방지)
           if (!e.wallBoostDir) {
-            const tanCW = radAng + Math.PI / 2;
-            const tanCCW = radAng - Math.PI / 2;
-            e.wallBoostDir = Math.abs(wrapAngle(tanCW - e.angle)) <= Math.abs(wrapAngle(tanCCW - e.angle)) ? 1 : -1;
+            // 진입 시: 조이스틱이 원하는 방향과 더 잘 맞는 탄젠트로 방향을 고정한다.
+            // 벽에 거의 수직으로 부딪혔을 때는 방향이 분명해질 때까지 레일을 잠그지 않는다.
+            const wdot = wantX * t1x + wantY * t1y;
+            const hdot = Math.cos(e.angle) * t1x + Math.sin(e.angle) * t1y;
+            const useDot = Math.abs(wdot) > 0.2 ? wdot : (Math.abs(hdot) > 0.2 ? hdot : 0);
+            if (useDot !== 0) e.wallBoostDir = useDot > 0 ? 1 : -1;
+            e.wallFlipHold = 0;
           }
-          // 반대 방향을 확실하게 꺾을 때만 레일 방향을 바꿔 준다
-          const oppTan = radAng - e.wallBoostDir * Math.PI / 2;
-          if (Math.abs(wrapAngle(oppTan - e.targetAngle)) < 1.1) e.wallBoostDir = -e.wallBoostDir;
-          const bestTan = radAng + e.wallBoostDir * Math.PI / 2;
-          e.angle += wrapAngle(bestTan - e.angle) * Math.min(1, dt * 10);
+          if (e.wallBoostDir) {
+            const dir = e.wallBoostDir;
+            const tcx = t1x * dir, tcy = t1y * dir; // 지금 레일 진행 방향
+            const dotWant = wantX * tcx + wantY * tcy;
+            if (dotWant < -0.86) {
+              // 반대 방향을 '확실하게' 계속 밀 때만 반전 (순간적인 조이스틱 지연으로는 안 뒤집힌다)
+              e.wallFlipHold += dt;
+              if (e.wallFlipHold >= 0.34) {
+                e.wallBoostDir = -dir;
+                e.wallFlipHold = 0;
+              }
+            } else {
+              e.wallFlipHold = Math.max(0, e.wallFlipHold - dt * 2.5);
+            }
+            const bestX = t1x * e.wallBoostDir, bestY = t1y * e.wallBoostDir;
+            e.angle += wrapAngle(Math.atan2(bestY, bestX) - e.angle) * Math.min(1, dt * 10);
+          }
+        } else {
+          e.wallBoostDir = 0;
+          e.wallFlipHold = 0;
         }
         e.wallBoost = Math.min(1, e.wallBoost + dt * 12);
         if (!e.wasBoosting && !e.isBot) playTone(680, 0.1, 'sine', 0.06, 280);
@@ -1654,7 +1958,7 @@
       }
 
       const boostMult = 1 + e.wallBoost * (e.isBot ? WALL_BOOST_BOT : WALL_BOOST_PLAYER);
-      const spd = e.baseSpeed * boostMult;
+      const spd = e.baseSpeed * boostMult * (hasSoloBuff(e, 'speed') ? 1.45 : 1);
       const nx = e.x + Math.cos(e.angle) * spd * dt;
       const ny = e.y + Math.sin(e.angle) * spd * dt;
       const d = Math.hypot(nx, ny);
@@ -1796,6 +2100,8 @@
     const h = 10 * scale;
     const jz = e.jumpZ || 0;
     const stretch = e.wallBoost > 0.1 ? 1 + e.wallBoost * 0.12 : 1;
+    // 진행 방향에 따라 미세하게 기우는 3D 토이 느낌
+    const lean = Math.cos(e.angle) * 0.05;
 
     ctx.save();
     ctx.translate(e.x, e.y);
@@ -1819,7 +2125,7 @@
     ctx.fill();
     ctx.restore();
 
-    ctx.scale(stretch, 1 / Math.sqrt(stretch));
+    ctx.scale(stretch * (1 + lean), (1 - lean) / Math.sqrt(stretch));
 
     ctx.fillStyle = e.palette.side;
     ctx.beginPath();
@@ -1852,12 +2158,66 @@
       ctx.fill();
     }
 
+    // 3D 광택: 얼굴 위에 유리알 같은 하이라이트와 아래쪽 염미를 살짝 입힌다
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.25, ir, 0, Math.PI * 2);
+    ctx.clip();
+    const gloss = ctx.createLinearGradient(0, -h * 0.25 - ir, 0, -h * 0.25 + ir);
+    gloss.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+    gloss.addColorStop(0.42, 'rgba(255, 255, 255, 0.05)');
+    gloss.addColorStop(0.75, 'rgba(15, 23, 42, 0.05)');
+    gloss.addColorStop(1, 'rgba(15, 23, 42, 0.16)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(-ir, -h * 0.25 - ir, ir * 2, ir * 2);
+    ctx.beginPath();
+    ctx.ellipse(-ir * 0.34, -h * 0.25 - ir * 0.46, ir * 0.44, ir * 0.22, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+    ctx.fill();
+    ctx.restore();
+
     if (e.wallBoost > 0.15) {
       ctx.strokeStyle = `rgba(56, 189, 248, ${e.wallBoost * 0.9})`;
       ctx.lineWidth = 3 * scale;
       ctx.beginPath();
       ctx.arc(0, -h * 0.25, r + 3 * scale, 0, Math.PI * 2);
       ctx.stroke();
+    }
+    // 싱글 뽑기 버프 아우라
+    if (hasSoloBuff(e, 'invincible')) {
+      const pl = 0.5 + 0.5 * Math.sin(performance.now() * 0.012);
+      ctx.save();
+      ctx.strokeStyle = `rgba(147, 197, 253, ${0.75})`;
+      ctx.lineWidth = 4 * scale;
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.25, r + (7 + pl * 3) * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(239, 246, 255, ${0.4 + pl * 0.4})`;
+      ctx.lineWidth = 2 * scale;
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.25, r + (13 + pl * 4) * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (hasSoloBuff(e, 'speed')) {
+      const pl = 0.5 + 0.5 * Math.sin(performance.now() * 0.02);
+      ctx.save();
+      ctx.strokeStyle = `rgba(253, 186, 116, ${0.65 + pl * 0.3})`;
+      ctx.lineWidth = 3 * scale;
+      ctx.setLineDash([9 * scale, 6 * scale]);
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.25, r + (8 + pl * 2) * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (hasSoloBuff(e, 'territory')) {
+      const pl = 0.5 + 0.5 * Math.sin(performance.now() * 0.016);
+      ctx.save();
+      ctx.strokeStyle = `rgba(244, 114, 182, ${0.6 + pl * 0.35})`;
+      ctx.lineWidth = 3.5 * scale;
+      ctx.setLineDash([5 * scale, 5 * scale]);
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.25, r + (8 + pl * 3) * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
 
@@ -1926,6 +2286,20 @@
     ctx.drawImage(sideCanvas, -V_HALF, -V_HALF + 7, WORLD_SIZE, WORLD_SIZE);
     for (const e of entities) {
       if (e.vCanvas) ctx.drawImage(e.vCanvas, -V_HALF, -V_HALF, WORLD_SIZE, WORLD_SIZE);
+    }
+    // 영토 가시 버프: 내 영토가 은은하게 맥놀이 치며 빛난다
+    if (gameMode === 'solo' && mode === 'playing') {
+      const meT = entityById.get(1);
+      if (meT && meT.vCanvas && hasSoloBuff(meT, 'territory')) {
+        const pl = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.08 + pl * 0.14;
+        ctx.drawImage(meT.vCanvas, -V_HALF, -V_HALF, WORLD_SIZE, WORLD_SIZE);
+        ctx.globalAlpha = 0.28 + pl * 0.22;
+        ctx.drawImage(meT.vCanvas, -V_HALF - 5, -V_HALF - 5, WORLD_SIZE + 10, WORLD_SIZE + 10);
+        ctx.restore();
+      }
     }
     ctx.restore();
 
@@ -2345,6 +2719,7 @@
     status: 'idle',
     members: [],
     myTeam: 'blue',
+    teamSize: 2, // 온라인 방 팀 인원: 1=1대1, 2=2대2(기본), 3=3대3
     myEid: 0,
     roster: null,
     remoteAngles: {},
@@ -2842,6 +3217,7 @@
       avatarKey,
       thumb: th,
       team: net.myTeam,
+      sz: net.role === 'host' ? net.teamSize : undefined,
       host: net.role === 'host',
       code: myCode,
       id: myCode,
@@ -2942,6 +3318,7 @@
     net.myEid = 0;
     net.teamPct = [0, 0];
     net.remoteAngles = {};
+    net.teamSize = 2;
     net.sawHost = role === 'host';
     const room = new window.DIO_NET.RealtimeRoom({
       roomCode: code,
@@ -3020,6 +3397,118 @@
     $('pickRed').classList.toggle('sel', net.myTeam === 'red');
   }
 
+  // 방 멤버들을 팀 정원(teamSize)에 맞춰 배정: 본인이 고른 팀을 우선하되, 초과하면 자동으로 반대 팀
+  function computeTeamAssignments(members, teamSize) {
+    const cap = Math.max(1, Math.min(3, teamSize || 2));
+    const list = members.slice().sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
+    const counts = { blue: 0, red: 0 };
+    const out = new Map();
+    for (const m of list) {
+      if (!m || !m.cid || out.has(m.cid)) continue;
+      let t = m.team === 'red' ? 'red' : 'blue';
+      if (counts[t] >= cap) t = t === 'blue' ? 'red' : 'blue';
+      if (counts[t] >= cap) continue; // 자리 없음(정원 초과)
+      counts[t]++;
+      out.set(m.cid, t);
+    }
+    return out;
+  }
+
+  function syncLobbySizeUI() {
+    const isHost = net.role === 'host';
+    $('teamSizeHint').textContent = isHost ? '내가 정하는 중' : '방장이 정해요';
+    document.querySelectorAll('#sizePick .size-btn').forEach(btn => {
+      const n = parseInt(btn.dataset.size, 10);
+      btn.classList.toggle('sel', n === net.teamSize);
+      btn.disabled = !isHost;
+    });
+  }
+
+  function renderMembers() {
+    const teamSize = Math.max(1, Math.min(3, net.teamSize || 2));
+    syncLobbySizeUI();
+    const list = net.members.slice();
+    const assigned = computeTeamAssignments(list, teamSize);
+    const byCid = new Map(list.map(m => [m.cid, m]));
+    const total = list.length;
+    const cap = teamSize * 2;
+    $('memberCount').textContent = `${total}/${cap}`;
+    const cols = { blue: [], red: [] };
+    for (const [cid, team] of assigned) cols[team].push(byCid.get(cid));
+    $('blueCount').textContent = `${cols.blue.length}/${teamSize}`;
+    $('redCount').textContent = `${cols.red.length}/${teamSize}`;
+    for (const team of ['blue', 'red']) {
+      const el = $(team === 'blue' ? 'blueSlots' : 'redSlots');
+      el.innerHTML = '';
+      for (let i = 0; i < teamSize; i++) {
+        const m = cols[team][i];
+        const row = document.createElement('div');
+        if (m) {
+          row.className = 'slot-item' + (m.cid === myCid ? ' me' : '');
+          row.appendChild(avatarImgFor(m));
+          const nm = document.createElement('span');
+          nm.className = 'sn';
+          nm.textContent = m.name + (m.cid === myCid ? ' (나)' : '') + (m.host ? ' 👑' : '');
+          row.appendChild(nm);
+        } else {
+          row.className = 'slot-item bot';
+          const nm = document.createElement('span');
+          nm.className = 'sn';
+          nm.textContent = '🤖 봇 (빈 자리)';
+          row.appendChild(nm);
+        }
+        el.appendChild(row);
+      }
+    }
+    updateLobbyStatus();
+  }
+
+  function updateLobbyStatus() {
+    const st = net.status;
+    const teamSize = Math.max(1, Math.min(3, net.teamSize || 2));
+    const cap = teamSize * 2;
+    const humans = net.members.length;
+    if (st === 'reconnecting') $('lobbyStatus').textContent = '다시 연결 중...';
+    else if (st === 'error') $('lobbyStatus').textContent = '연결 오류. 다시 시도해 주세요';
+    else if (humans > cap) $('lobbyStatus').textContent = `정원 초과! 친구 ${humans}명 / 정원 ${cap}명. 인원을 늘리거나 나가 달라고 해주세요`;
+    else if (st === 'online') {
+      if (net.role === 'host') {
+        const bots = cap - Math.min(humans, cap);
+        $('lobbyStatus').textContent = humans > 1 ? `시작을 눌러 주세요 (친구 ${Math.min(humans, cap)}명 + 봇 ${bots}명)` : `혼자 시작하면 봇 ${bots}명이 함께해요`;
+      } else $('lobbyStatus').textContent = '방장이 시작하면 게임이 열려요';
+    }
+    const isHost = net.role === 'host';
+    $('lobbyStartBtn').style.display = isHost ? 'block' : 'none';
+    $('lobbyWaitText').style.display = isHost ? 'none' : 'block';
+    if (isHost) $('lobbyStartBtn').style.opacity = (st === 'online' ? '1' : '0.5');
+  }
+
+  document.querySelectorAll('#sizePick .size-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (net.role !== 'host') { showToast('방장만 팀 인원을 바꿀 수 있어요'); return; }
+      net.teamSize = Math.max(1, Math.min(3, parseInt(btn.dataset.size, 10) || 2));
+      renderLobbyTeam();
+      renderMembers();
+      trackPresence();
+      playTone(560, 0.06, 'triangle', 0.06);
+    });
+  });
+
+  function pickTeam(t) {
+    const teamSize = Math.max(1, Math.min(3, net.teamSize || 2));
+    const assigned = computeTeamAssignments(net.members, teamSize);
+    const byCid = new Map(net.members.map(m => [m.cid, m]));
+    let count = 0;
+    for (const [cid, tm] of assigned) if (tm === t && cid !== myCid) count++;
+    if (count >= teamSize) { showToast('그 팀은 이미 꽉 찼어요'); return; }
+    net.myTeam = t;
+    renderLobbyTeam();
+    renderMembers();
+    trackPresence();
+  }
+  $('pickBlue').addEventListener('click', () => pickTeam('blue'));
+  $('pickRed').addEventListener('click', () => pickTeam('red'));
+
   function avatarImgFor(m) {
     const img = document.createElement('img');
     if (m.thumb) img.src = m.thumb;
@@ -3030,49 +3519,6 @@
     return img;
   }
 
-  function renderMembers() {
-    const list = net.members.slice().sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
-    $('memberCount').textContent = String(list.length);
-    const el = $('memberList');
-    el.innerHTML = '';
-    if (list.length === 0) {
-      const d = document.createElement('div');
-      d.className = 'muted-line';
-      d.textContent = net.status === 'online' ? '아직 아무도 없어요' : '연결 중...';
-      el.appendChild(d);
-      return;
-    }
-    for (const m of list) {
-      const row = document.createElement('div');
-      row.className = 'member' + (m.team === 'blue' ? ' p-blue' : ' p-red');
-      row.appendChild(avatarImgFor(m));
-      const nm = document.createElement('span');
-      nm.textContent = m.name + (m.cid === myCid ? ' (나)' : '') + (m.host ? ' 👑' : '');
-      row.appendChild(nm);
-      const tag = document.createElement('span');
-      tag.className = 'tag ' + (m.team === 'red' ? 'red' : 'blue');
-      tag.textContent = m.team === 'red' ? '빨강' : '파랑';
-      row.appendChild(tag);
-      el.appendChild(row);
-    }
-  }
-
-  function updateLobbyStatus() {
-    const st = net.status;
-    if (st === 'reconnecting') $('lobbyStatus').textContent = '다시 연결 중...';
-    else if (st === 'error') $('lobbyStatus').textContent = '연결 오류. 다시 시도해 주세요';
-    else if (st === 'online') {
-      if (net.role === 'host') $('lobbyStatus').textContent = net.members.length > 1 ? '시작을 눌러 주세요' : '친구를 기다리는 중';
-      else $('lobbyStatus').textContent = '방장이 시작하면 게임이 열려요';
-    }
-    const isHost = net.role === 'host';
-    $('lobbyStartBtn').style.display = isHost ? 'block' : 'none';
-    $('lobbyWaitText').style.display = isHost ? 'none' : 'block';
-    if (isHost) $('lobbyStartBtn').style.opacity = (st === 'online' ? '1' : '0.5');
-  }
-
-  $('pickBlue').addEventListener('click', () => { net.myTeam = 'blue'; renderLobbyTeam(); trackPresence(); });
-  $('pickRed').addEventListener('click', () => { net.myTeam = 'red'; renderLobbyTeam(); trackPresence(); });
   $('lobbyCloseBtn').addEventListener('click', () => leaveRoom());
   $('leaveRoomBtn').addEventListener('click', () => leaveRoom());
   $('copyCodeBtn').addEventListener('click', async () => {
@@ -3095,6 +3541,18 @@
   function onPresence(list) {
     const prev = net.members;
     net.members = list;
+    // 방장이 고른 팀 인원(1대1/2대2/3대3)을 손님도 따라간다
+    const hostM = list.find(m => m && m.host);
+    if (hostM && hostM.sz && net.role !== 'host') {
+      const sz = Math.max(1, Math.min(3, parseInt(hostM.sz, 10) || 2));
+      if (sz !== net.teamSize) net.teamSize = sz;
+    }
+    // 내가 고른 팀이 정원을 넘으면 반대 팀으로 자동 배정
+    if (net.role === 'host' || net.role === 'guest') {
+      const assigned = computeTeamAssignments(list, net.teamSize);
+      const mine = assigned.get(myCid);
+      if (mine && mine !== net.myTeam) { net.myTeam = mine; trackPresence(); }
+    }
     // 커스텀 사진 thumb 등록
     for (const m of list) {
       if (m.thumb && m.avatarKey === 'photo') loadFace('r-' + m.cid, m.thumb);
@@ -3160,13 +3618,17 @@
 
   // ---- Host: build roster & start ----
   function buildRoster() {
+    const teamSize = Math.max(1, Math.min(3, net.teamSize || 2));
     const list = net.members.slice().sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
     if (!list.some(m => m.cid === myCid)) list.unshift(buildPresenceState(''));
+    const assigned = computeTeamAssignments(list, teamSize);
     const roster = [];
     let eid = 1;
     let blue = 0, red = 0;
     const usedMascots = new Set();
-    for (const m of list.slice(0, 8)) {
+    for (const m of list) {
+      const team = assigned.get(m.cid);
+      if (!team) continue; // 정원 초과로 이번 판에 못 들어오는 친구
       let avatarKey = m.avatarKey;
       if (!avatarKey || avatarKey === 'photo' || !MASCOTS.some(x => x.id === avatarKey)) {
         avatarKey = 'r-' + m.cid;
@@ -3174,15 +3636,15 @@
       } else {
         usedMascots.add(avatarKey);
       }
-      const team = m.team === 'red' ? 'red' : 'blue';
       if (team === 'blue') blue++; else red++;
       roster.push({ eid: eid++, cid: m.cid, name: m.name || '플레이어', team, avatarKey, thumb: m.thumb || '', bot: false, line: (m.line || '').slice(0, 20) });
     }
-    // 양 팀 최소 3명까지 봇으로 채움 (최대 6명)
+    // 빈 자리는 봇으로 채워 항상 팀 인원을 꽉 채춘다 (1대1=2명, 2대2=4명, 3대3=6명)
     const botPool = MASCOTS.filter(m => !usedMascots.has(m.id));
+    for (let k = botPool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [botPool[k], botPool[j]] = [botPool[j], botPool[k]]; }
     let bi = 0;
-    while (roster.length < 6 && (blue < 3 || red < 3)) {
-      const team = blue < 3 ? 'blue' : 'red';
+    while (blue < teamSize || red < teamSize) {
+      const team = blue < teamSize && (blue <= red || red >= teamSize) ? 'blue' : 'red';
       const m = botPool[bi % Math.max(1, botPool.length)] || MASCOTS[bi % MASCOTS.length];
       bi++;
       roster.push({ eid: eid++, cid: 'bot' + eid, name: m.label, team, avatarKey: m.id, thumb: '', bot: true });
@@ -3204,6 +3666,11 @@
     const roster = payload.roster || [];
     net.roster = roster;
     net.myEid = (roster.find(r => r.cid === myCid) || {}).eid || 0;
+    if (!net.myEid) {
+      // 정원 초과로 이번 판에 못 들어가는 경우: 대기실에 그대로 머무른다
+      showToast('팀 정원이 가득 차 이번 판은 참여할 수 없어요');
+      return;
+    }
     for (const r of roster) {
       if (r.thumb && r.avatarKey && r.avatarKey.startsWith('r-')) loadFace(r.avatarKey, r.thumb);
     }
@@ -3238,6 +3705,7 @@
     padRespawnTimer = 0.4;
     netEvents = [];
     net.remoteAngles = {};
+    resetSoloBuffs();
     net.matchTime = 0;
     net.ending = false;
     net.teamPct = [0, 0];
@@ -3416,7 +3884,7 @@
       spawnBurst(ev.x, ev.y, '#ffffff', 10);
       addFloat(ev.x, ev.y - 24, 'KO!', '#ef4444');
       playTone(ev.ki === net.myEid ? 800 : 520, 0.14, 'square', 0.07, 240);
-      if (ev.ki === net.myEid) { showToast(`${ev.n} 처치!`); shakeTime = 0.2; shakeMag = 6; }
+      if (ev.ki === net.myEid) { showToast(`${ev.n} 처치!`); shakeTime = 0.2; shakeMag = 6; showKillStreak(ev.sk || 1); }
     } else if (ev.k === 'cap') {
       addFloat(ev.x, ev.y - 28, ev.tx, ev.c || '#ffffff');
     } else if (ev.k === 'cl') {

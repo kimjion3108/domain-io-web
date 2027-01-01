@@ -292,6 +292,108 @@
   /* 2인 팀전(위아래 분할)에서는 파랑(P1)이 아래쪽이므로 부활 배지도 아래 블록 왼쪽에 */
   .hud.pvp-mode .respawn-badge.blue { top: calc(50% + 56px); }
 
+  /* 싱글플레이 2분 뽑기 버프 */
+  .buff-banner {
+    position: absolute;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom) + 110px);
+    transform: translateX(-50%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 20px;
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.86);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+    white-space: nowrap;
+    text-align: center;
+    z-index: 3;
+  }
+  .buff-banner.on { display: flex; }
+  .buff-banner .bb-label {
+    font-size: 20px;
+    font-weight: 900;
+    color: #ffffff;
+    letter-spacing: -0.3px;
+    line-height: 1.2;
+  }
+  .buff-banner.rolling .bb-label { font-size: 12px; color: #fcd34d; }
+  .buff-banner.rolling .bb-main { font-size: 19px; font-weight: 900; line-height: 1.25; }
+  .buff-banner.landed {
+    animation: buffPop 0.42s cubic-bezier(0.2, 1.6, 0.4, 1);
+    border: 2px solid #fde047;
+  }
+  .buff-banner .bb-desc { font-size: 13px; font-weight: 800; }
+  .buff-banner.out { opacity: 0; transition: opacity 0.32s ease; }
+  @keyframes buffPop {
+    0% { transform: translateX(-50%) scale(0.72); }
+    60% { transform: translateX(-50%) scale(1.08); }
+    100% { transform: translateX(-50%) scale(1); }
+  }
+  .buff-pill {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 62px);
+    left: 12px;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px 8px 10px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.82);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 900;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+  }
+  .buff-pill.on { display: flex; }
+  .buff-pill #buffPillTime {
+    color: #fde047;
+    font-family: "Barlow Condensed", "Pretendard", sans-serif;
+    font-size: 16px;
+    letter-spacing: 0.3px;
+  }
+  .buff-pill .buff-pill-bar {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.18);
+  }
+  .buff-pill .buff-pill-bar i {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: var(--bc, #f59e0b);
+    transition: width 0.12s linear;
+  }
+
+  /* 연속 처치 스트릭 배너 */
+  .streak-banner {
+    position: absolute;
+    left: 50%;
+    top: 24%;
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0;
+    pointer-events: none;
+    font-weight: 900;
+    font-size: 36px;
+    letter-spacing: -1.2px;
+    color: #ffffff;
+    text-shadow: 0 4px 0 rgba(15, 23, 42, 0.6), 0 0 24px rgba(250, 204, 21, 0.75);
+    white-space: nowrap;
+    z-index: 4;
+  }
+  .streak-banner.show { animation: streakPop 1.5s cubic-bezier(0.2, 1.5, 0.4, 1) forwards; }
+  @keyframes streakPop {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(-7deg); }
+    16% { opacity: 1; transform: translate(-50%, -50%) scale(1.25) rotate(2deg); }
+    28% { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+    72% { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -56%) scale(1.08); }
+  }
+
   /* Overlays */
   .overlay {
     position: fixed;
@@ -400,12 +502,17 @@
   .skins {
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    max-height: 248px;
+    overflow-y: auto;
+    padding: 3px;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
   }
   .skin-btn {
-    height: 84px;
-    border-radius: 16px;
+    height: 74px;
+    border-radius: 14px;
     border: 3px solid transparent;
     background: #f8fafc;
     cursor: pointer;
@@ -417,22 +524,27 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    padding: 5px 4px;
+    padding: 4px 2px;
   }
   .skin-btn img {
-    width: 52px;
-    height: 52px;
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
     object-fit: cover;
     pointer-events: none;
     background: #e2e8f0;
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.18);
   }
   .skin-btn .sname {
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 800;
     color: var(--ink);
     line-height: 1;
     pointer-events: none;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .skin-btn .badge {
     position: absolute;
@@ -784,6 +896,44 @@
   .team-btn.blue.sel { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.2); }
   .team-btn.red.sel { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.2); }
   .member-list { display: flex; flex-direction: column; gap: 6px; }
+  .size-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .size-btn {
+    height: 40px;
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    font-weight: 900;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .size-btn.sel { background: #1e293b; color: #ffffff; border-color: #1e293b; }
+  .size-btn:disabled { opacity: 0.5; cursor: default; }
+  .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .slot-col { border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .slot-col.blue { background: #eff6ff; }
+  .slot-col.red { background: #fef2f2; }
+  .slot-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 900; }
+  .slot-col.blue .slot-head { color: #1d4ed8; }
+  .slot-col.red .slot-head { color: #b91c1c; }
+  .slot-list { display: flex; flex-direction: column; gap: 5px; }
+  .slot-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 6px;
+    border-radius: 10px;
+    background: #ffffff;
+    min-height: 36px;
+    font-size: 12px;
+    font-weight: 800;
+    color: #1e293b;
+    overflow: hidden;
+  }
+  .slot-item img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: #e2e8f0; }
+  .slot-item .sn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot-item.bot { background: rgba(255, 255, 255, 0.55); color: #64748b; }
+  .slot-item.me { outline: 2px solid #1e293b; }
   .member {
     display: flex;
     align-items: center;
@@ -893,6 +1043,12 @@
     <div class="pill kills">👑 <span id="hudKills2">0</span></div>
     <div class="pill boost" id="hudBoost2">⚡ BOOST</div>
   </div>
+  <div class="buff-pill" id="buffPill">
+    <span id="buffPillIcon">⚡</span><span id="buffPillName">스피드 업</span><span id="buffPillTime">10초</span>
+    <div class="buff-pill-bar"><i id="buffPillBar"></i></div>
+  </div>
+  <div class="buff-banner" id="buffBanner"></div>
+  <div class="streak-banner" id="streakBanner"></div>
   <div class="board" id="board"></div>
   <canvas id="minimap" width="168" height="168"></canvas>
   <div class="hud-controls">
@@ -912,7 +1068,7 @@
   <div class="card">
     <div class="mode-tabs">
       <button class="mode-tab active" id="tabSolo">1인 vs 봇</button>
-      <button class="mode-tab" id="tabPvp">2인 팀전</button>
+      <button class="mode-tab" id="tabPvp">1폰 2인 대전</button>
     </div>
     <input class="name-input" id="nameInput" maxlength="10" placeholder="닉네임" autocomplete="off" />
     <div class="skins" id="skinGrid"></div>
@@ -1011,8 +1167,23 @@
       <button class="team-btn blue sel" id="pickBlue">🔵 파랑팀</button>
       <button class="team-btn red" id="pickRed">🔴 빨강팀</button>
     </div>
-    <div class="sec-title">접속한 친구 <span id="memberCount">0</span>/8</div>
-    <div class="member-list" id="memberList"></div>
+    <div class="sec-title">팀 인원 <span id="teamSizeHint">방장이 정해요</span></div>
+    <div class="size-pick" id="sizePick">
+      <button class="size-btn" data-size="1">1대1 (2명)</button>
+      <button class="size-btn sel" data-size="2">2대2 (4명)</button>
+      <button class="size-btn" data-size="3">3대3 (6명)</button>
+    </div>
+    <div class="sec-title">팀 구성 <span id="memberCount">0/4</span></div>
+    <div class="slots">
+      <div class="slot-col blue">
+        <div class="slot-head">🔵 파랑팀 <span id="blueCount">0/2</span></div>
+        <div class="slot-list" id="blueSlots"></div>
+      </div>
+      <div class="slot-col red">
+        <div class="slot-head">🔴 빨강팀 <span id="redCount">0/2</span></div>
+        <div class="slot-list" id="redSlots"></div>
+      </div>
+    </div>
     <div class="status-line" id="lobbyStatus"></div>
     <button class="play-btn" id="lobbyStartBtn" style="display:none;">START</button>
     <div class="muted-line" id="lobbyWaitText" style="display:none;">방장이 시작하면 게임이 열려요</div>

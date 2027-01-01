@@ -1,5 +1,5 @@
 /* 영역전개 io 서비스 워커: 앱 껍데기를 캐시해 오프라인에서도 바로 열린다 */
-const CACHE = 'domain-io-v1';
+const CACHE = 'domain-io-v2';
 const ASSETS = [
   './',
   './index.html',
